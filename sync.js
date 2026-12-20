@@ -5,7 +5,8 @@
 // Routing rules
 // ─────────────────────────────────────────────────────────────────────────────
 // Stoa tasks:
-//   • In a folder/list named "CBF", or with taskType "CBF"
+//   • In a folder/list whose name starts with "CBF" (CBF, CBF Projects,
+//     CBF Cursos…), or with taskType "CBF"
 //       → Stru list "CBF"      priority: "normal"
 //   • Everything else
 //       → Stru list "Personal" priority: "normal"
@@ -218,17 +219,23 @@
      * True if a Stoa task should be routed to the CBF tab.
      * Matches on:
      *   • taskType === 'CBF'
-     *   • task's list name is "CBF" (case-insensitive)
-     *   • task's list belongs to a folder named "CBF" (case-insensitive)
+     *   • task's list name starts with "CBF" (case-insensitive)
+     *   • task's list belongs to a folder whose name starts with "CBF"
+     *     (case-insensitive): CBF, CBF Projects, CBF Cursos…
+     * Keep in step with isTaskCBF in Stoa/script.js, which drives Stoa's
+     * Home "Personal / CBF" switch.
      */
+    const startsWithCBF = (name) =>
+        typeof name === 'string' && name.trim().toLowerCase().startsWith('cbf');
+
     const isStoaTaskCBF = (stoaTask, lists, folders) => {
         if (stoaTask.taskType === 'CBF') return true;
-        const list = lists.find(l => l.id === stoaTask.listId);
+        const list = (lists || []).find(l => l.id === stoaTask.listId);
         if (!list) return false;
-        if (list.name?.toLowerCase().trim() === 'cbf') return true;
+        if (startsWithCBF(list.name)) return true;
         if (list.folderId) {
-            const folder = folders.find(f => f.id === list.folderId);
-            if (folder?.name?.toLowerCase().trim() === 'cbf') return true;
+            const folder = (folders || []).find(f => f.id === list.folderId);
+            if (startsWithCBF(folder?.name)) return true;
         }
         return false;
     };

@@ -101,24 +101,6 @@
             onClick: () => Stru.router.go("/break"),
         },
         {
-            key: "log",
-            label: "Log",
-            icon: Icons.FileText,
-            iconClass: "text-rose-400",
-            borderClass: "border-rose-200",
-            hoverClass: "hover:bg-rose-50",
-            onClick: () => Stru.router.go("/session-log"),
-        },
-        {
-            key: "report",
-            label: "Report",
-            icon: Icons.BarChart3,
-            iconClass: "text-lime-400",
-            borderClass: "border-lime-200",
-            hoverClass: "hover:bg-lime-50",
-            onClick: () => Stru.router.go("/work-session-report"),
-        },
-        {
             key: "history",
             label: "History",
             icon: Icons.Calendar,
@@ -128,6 +110,41 @@
             onClick: () => Stru.router.go("/history"),
         },
     ];
+
+    const openReport = () => Stru.router.go("/work-session-report");
+
+    const formatWorkTime = (minutes) => {
+        const total = Math.max(0, Math.round(minutes));
+        const h = Math.floor(total / 60);
+        const m = total % 60;
+        return h > 0 ? `${h}h ${m}m` : `${m}m`;
+    };
+
+    // Minutes worked in the active mode during the current (or last) work period,
+    // counting a running session live. Same sessions as the Report's "Work Time",
+    // limited to one mode.
+    const computeModeWorkTime = ({ sessions, workEvents, activeSession, activeModeId, lists, now }) => {
+        const { getWorkSessionWindow, filterSessionsToWorkSession } = Stru.state;
+        const window = getWorkSessionWindow(workEvents || [], sessions || [], now);
+        if (!window) return { state: "none", minutes: 0, running: false };
+
+        const finished = filterSessionsToWorkSession(sessions || [], workEvents || [], now)
+            .filter((session) => Stru.state.getSessionModeId(session, lists) === activeModeId)
+            .reduce((sum, session) => sum + (Number(session.actualDuration) || 0), 0);
+
+        let live = 0;
+        const running = !!activeSession && (activeSession.modeId || activeModeId) === activeModeId;
+        if (running) {
+            const start = Stru.utils.toDate(activeSession.startTime);
+            if (start) {
+                const elapsed = (now - start) / 60000;
+                const cap = (Number(activeSession.duration) || 0) / 60 || elapsed;
+                live = Math.max(0, Math.min(elapsed, cap));
+            }
+        }
+
+        return { state: window.isOpen ? "open" : "ended", minutes: finished + live, running };
+    };
 
     const HomeScreen = ({
         onOpenSettings,
@@ -142,6 +159,9 @@
         activeTasksCount,
         workSessionCount = 0,
         priorities,
+        sessions = [],
+        workEvents = [],
+        activeSession = null,
     }) => {
         const otherModes = modes.filter((mode) => mode.id !== activeModeId);
         const otherModeCounts = otherModes.map((mode) => {
@@ -195,6 +215,9 @@
             const timer = setInterval(() => setNow(new Date()), 1000);
             return () => clearInterval(timer);
         }, []);
+
+        const workTime = computeModeWorkTime({ sessions, workEvents, activeSession, activeModeId, lists, now });
+        const activeModeName = modes.find((mode) => mode.id === activeModeId)?.name || "";
 
         const dateText = now.toLocaleDateString([], {
             weekday: "long",
@@ -379,7 +402,7 @@
                         </div>
 
                         <div className="space-y-5">
-                            <aside className="bg-white/85 rounded-3xl border-2 border-white/90 px-5 pt-8 pb-10 min-h-[16.5rem]">
+                            <aside className="bg-white/85 rounded-3xl border-2 border-white/90 px-5 pt-7 pb-6">
                                 <div className="text-xs font-bold uppercase tracking-[0.18em] text-stone-400 mb-6 px-2">
                                     Quick Access
                                 </div>
@@ -400,7 +423,44 @@
                                 </div>
                             </aside>
 
-                            <aside className="bg-white/85 rounded-3xl border-2 border-white/90 px-5 py-7">
+                            <button
+                                type="button"
+                                onClick={openReport}
+                                title="Open the work session report"
+                                className="w-full bg-white/85 rounded-3xl border-2 border-white/90 pl-5 pr-4 py-5 flex items-center gap-3 text-left transition-colors hover:bg-white hover:border-rose-200 group"
+                            >
+                                <div className="relative w-10 h-10 rounded-2xl bg-rose-50 flex items-center justify-center shrink-0">
+                                    <Icons.Clock size={22} className="text-rose-400" />
+                                    {workTime.running && (
+                                        <span className="absolute -top-0.5 -right-0.5 flex h-2.5 w-2.5">
+                                            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75" />
+                                            <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-rose-500" />
+                                        </span>
+                                    )}
+                                </div>
+                                <div className="flex-1 min-w-0">
+                                    <div className="text-xs font-bold uppercase tracking-[0.14em] text-stone-400 truncate">
+                                        Work Time
+                                        <span className="normal-case tracking-normal font-semibold text-stone-400/80">
+                                            {activeModeName ? ` · ${activeModeName}` : ""}
+                                        </span>
+                                    </div>
+                                    <div className={`font-bold whitespace-nowrap leading-tight mt-0.5 ${workTime.state === "none" ? "text-base text-stone-300" : "text-2xl text-stone-800"}`}>
+                                        {workTime.state === "none" ? "Not started" : formatWorkTime(workTime.minutes)}
+                                        {workTime.state === "ended" && (
+                                            <span className="ml-2 text-[11px] font-semibold text-stone-400 align-middle">last period</span>
+                                        )}
+                                    </div>
+                                </div>
+                                <Icons.ChevronDown size={16} className="-rotate-90 text-stone-300 group-hover:text-rose-400 transition-colors shrink-0" />
+                            </button>
+
+                            <button
+                                type="button"
+                                onClick={openReport}
+                                title="Open the work session report"
+                                className="w-full block bg-white/85 rounded-3xl border-2 border-white/90 px-5 py-7 text-left transition-colors hover:bg-white hover:border-lime-200"
+                            >
                                 <div className="text-xs font-bold uppercase tracking-[0.18em] text-stone-400 mb-6 px-2">
                                     Completion
                                 </div>
@@ -441,7 +501,7 @@
                                         </div>
                                     </div>
                                 </div>
-                            </aside>
+                            </button>
                         </div>
                     </div>
                 </div>

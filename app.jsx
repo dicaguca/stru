@@ -1110,6 +1110,9 @@ const App = () => {
                         activeModeId={activeModeId}
                         onSwitchMode={switchMode}
                         workSessionCount={countSessionsInWorkSession(sessions, workEvents)}
+                        sessions={sessions}
+                        workEvents={workEvents}
+                        activeSession={activeSession}
                         onOpenSettings={() => setShowSettings(true)}
                         onStartDay={() => setShowStartDay(true)}
                         onEndDay={() => setShowEndDay(true)}

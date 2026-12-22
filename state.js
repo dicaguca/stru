@@ -341,8 +341,20 @@
         filterSessionsToWorkSession(sessions, workEvents, now).length
     );
 
+    // The mode a session ran in. Older sessions have no modeId, so fall back to
+    // the mode of the list their first known task came from. Shared by Home's
+    // Work Time row and the Report's mode filter so both always agree.
+    const getSessionModeId = (session, lists = []) => {
+        if (session?.modeId) return session.modeId;
+        const listModeById = new Map((lists || []).map((list) => [list.id, list.modeId]));
+        return (session?.tasks || [])
+            .map((task) => listModeById.get(task?.listId))
+            .find(Boolean) || null;
+    };
+
     Stru.state = {
         usePersistedState,
+        getSessionModeId,
         normalizePriority,
         normalizeSubtask,
         normalizeList,

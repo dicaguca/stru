@@ -54,7 +54,20 @@
         return tasks.filter((task) => !completedIds.has(task?.id));
     };
 
-    const getSessionReport = () => {
+    const MODE_FILTER_ALL = "all";
+
+    const getModeName = (modeId) =>
+        modeId === MODE_FILTER_ALL
+            ? "All"
+            : (Stru.constants.MODES.find((mode) => mode.id === modeId)?.name || modeId);
+
+    // Opens on the mode you're in on Home, so it matches Home's Work Time row.
+    const getInitialModeFilter = () => {
+        const saved = Stru.storage.load("stru-active-mode-id", MODE_FILTER_ALL);
+        return Stru.constants.MODES.some((mode) => mode.id === saved) ? saved : MODE_FILTER_ALL;
+    };
+
+    const getSessionReport = (modeFilter = MODE_FILTER_ALL) => {
         const tasksKey = Stru?.constants?.STORAGE_KEYS?.tasks || "stru-tasks";
         const sessionsKey = Stru?.constants?.STORAGE_KEYS?.sessions || "stru-sessions";
         const breaksKey = Stru?.constants?.STORAGE_KEYS?.breaks || "stru-breaks";
@@ -84,6 +97,15 @@
             })
             .map((s, i) => ({ ...s, number: i + 1 }));
 
+        // Session numbers above stay the same in every view (they match the Log).
+        const lists = Stru.state.loadLists();
+        const isModeView = modeFilter !== MODE_FILTER_ALL;
+        const modeSessions = isModeView
+            ? filteredSessions.filter((s) => Stru.state.getSessionModeId(s, lists) === modeFilter)
+            : filteredSessions;
+        const modeListIds = new Set(lists.filter((list) => list.modeId === modeFilter).map((list) => list.id));
+        const modeTasks = isModeView ? tasks.filter((task) => modeListIds.has(task?.listId)) : tasks;
+
         const filteredBreaks = filterBreaksToWorkSession(breaks, workEvents, sessions)
             .map((b) => {
                 const st = normalizeDate(b.startTime ?? b.start ?? b.startedAt ?? b.started_at);
@@ -93,8 +115,8 @@
 
         const filteredEvents = filterWorkEventsToWorkSession(workEvents, sessions);
 
-        const attemptedTasks = filteredSessions.flatMap((session) => Array.isArray(session.tasks) ? session.tasks : []);
-        const completedTasks = filteredSessions.flatMap((session) => Array.isArray(session.completedTasks) ? session.completedTasks : []);
+        const attemptedTasks = modeSessions.flatMap((session) => Array.isArray(session.tasks) ? session.tasks : []);
+        const completedTasks = modeSessions.flatMap((session) => Array.isArray(session.completedTasks) ? session.completedTasks : []);
 
         const attemptedIds = new Set(attemptedTasks.map((task) => task?.id).filter(Boolean));
         const completedIds = new Set(completedTasks.map((task) => task?.id).filter(Boolean));
@@ -105,10 +127,10 @@
             ? Math.round((sessionTasksCompleted / sessionTasksAttempted) * 100)
             : 0;
 
-        const totalWorkTime = filteredSessions.reduce((acc, s) => acc + (Number(s.actualDuration) || 0), 0);
+        const totalWorkTime = modeSessions.reduce((acc, s) => acc + (Number(s.actualDuration) || 0), 0);
         const totalBreakTime = filteredBreaks.reduce((acc, b) => acc + (Number(b.actualDuration) || 0), 0);
-        const currentTaskTotal = tasks.length;
-        const currentTaskCompleted = tasks.filter((task) => !!(task?.done || task?.completed)).length;
+        const currentTaskTotal = modeTasks.length;
+        const currentTaskCompleted = modeTasks.filter((task) => !!(task?.done || task?.completed)).length;
         const overallCompletionRate = currentTaskTotal > 0
             ? Math.round((currentTaskCompleted / currentTaskTotal) * 100)
             : 0;
@@ -117,7 +139,9 @@
             startTime: sessionWindow.startTime,
             endTime: sessionWindow.endTime,
             isOpen: sessionWindow.isOpen,
-            sessions: filteredSessions,
+            modeFilter,
+            breaksAllModes: isModeView,
+            sessions: modeSessions,
             breaks: filteredBreaks,
             workEvents: filteredEvents,
             sessionTasksAttempted,
@@ -134,13 +158,13 @@
     const downloadMarkdownReport = (r) => {
         const report = r || getSessionReport();
 
-        let md = `# Work Session Report\n\n`;
+        let md = `# Work Session Report${report.modeFilter && report.modeFilter !== MODE_FILTER_ALL ? ` — ${getModeName(report.modeFilter)}` : ""}\n\n`;
         md += `**Start:** ${formatDateTime(report.startTime)}\n`;
         md += `**End:** ${formatDateTime(report.endTime)}\n\n`;
         md += `## Session Stats\n`;
         md += `- Focus Sessions: ${report.sessions.length}\n`;
         md += `- Work Time: ${formatDur(report.totalWorkTime)}\n`;
-        md += `- Break Time: ${formatDur(report.totalBreakTime)}\n`;
+        md += `- Break Time: ${formatDur(report.totalBreakTime)}${report.breaksAllModes ? " (all modes)" : ""}\n`;
         md += `- Tasks Completed: ${report.sessionTasksCompleted}/${report.sessionTasksAttempted}\n\n`;
 
         md += `## Timeline\n\n`;
@@ -187,13 +211,19 @@
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
         a.href = url;
-        a.download = `stru-session-report-${dateSlug}.md`;
+        const modeSlug = report.modeFilter && report.modeFilter !== MODE_FILTER_ALL ? `-${report.modeFilter}` : "";
+        a.download = `stru-session-report-${dateSlug}${modeSlug}.md`;
         a.click();
         URL.revokeObjectURL(url);
     };
 
     const WorkSessionReportScreen = () => {
-        const report = React.useMemo(() => getSessionReport(), []);
+        const [modeFilter, setModeFilter] = React.useState(getInitialModeFilter);
+        const report = React.useMemo(() => getSessionReport(modeFilter), [modeFilter]);
+        const filterOptions = [
+            { id: MODE_FILTER_ALL, name: "All" },
+            ...Stru.constants.MODES.map((mode) => ({ id: mode.id, name: mode.name })),
+        ];
 
         return (
             <div className="min-h-screen bg-gradient-to-br from-lime-50 to-lime-100 p-8">
@@ -220,6 +250,25 @@
                             <Icons.FileText size={20} />
                             <span>Download</span>
                         </button>
+                    </div>
+
+                    <div className="flex items-center gap-2 mb-6 -mt-2" role="group" aria-label="Show work from">
+                        {filterOptions.map((option) => {
+                            const isActive = option.id === modeFilter;
+                            return (
+                                <button
+                                    key={option.id}
+                                    onClick={() => setModeFilter(option.id)}
+                                    aria-pressed={isActive}
+                                    className={`px-4 py-1.5 rounded-full text-sm font-semibold transition-colors ${isActive
+                                        ? "bg-stone-800 text-white"
+                                        : "bg-white/70 text-stone-500 hover:bg-white hover:text-stone-800"
+                                        }`}
+                                >
+                                    {option.name}
+                                </button>
+                            );
+                        })}
                     </div>
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
@@ -297,7 +346,10 @@
                                 </div>
 
                                 <div className="bg-blue-50 p-4 rounded-2xl border-2 border-blue-100">
-                                    <div className="text-sm font-bold text-blue-600 mb-1">Break Time</div>
+                                    <div className="text-sm font-bold text-blue-600 mb-1">
+                                        Break Time
+                                        {report.breaksAllModes && <span className="font-semibold text-blue-400"> · all modes</span>}
+                                    </div>
                                     <div className="text-2xl font-bold text-stone-800">{formatDur(report.totalBreakTime)}</div>
                                 </div>
                             </div>
@@ -361,7 +413,11 @@
                             {(report.sessions || []).length === 0 &&
                                 (report.breaks || []).length === 0 &&
                                 (report.workEvents || []).length === 0 && (
-                                    <p className="text-stone-500 italic">No activity recorded in this session yet.</p>
+                                    <p className="text-stone-500 italic">
+                                        {modeFilter === MODE_FILTER_ALL
+                                            ? "No activity recorded in this session yet."
+                                            : `No ${getModeName(modeFilter)} activity recorded in this session yet.`}
+                                    </p>
                                 )}
                         </div>
                     </div>

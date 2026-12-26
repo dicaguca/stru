@@ -188,6 +188,30 @@
     const STOA_CLOUD_URL   = `https://api.sadhanas.app/${encodeURIComponent('stoa:data')}`;
     const STOA_EVENTS_URL  = `https://api.sadhanas.app/${encodeURIComponent('stoa:events')}`;
 
+    // --- sadhanas API sign-in ---
+    // The API only answers browsers signed in at https://api.sadhanas.app/auth
+    // (a year-long cookie for .sadhanas.app). Every API call goes through here so
+    // the cookie is always sent, and a "Sign in to sync" link appears if it's missing.
+    const SADHANAS_SIGN_IN_URL = 'https://api.sadhanas.app/auth';
+
+    function showSadhanasSignIn() {
+        if (document.getElementById('sadhanas-signin-banner')) return;
+        const banner = document.createElement('a');
+        banner.id = 'sadhanas-signin-banner';
+        banner.href = `${SADHANAS_SIGN_IN_URL}?return=${encodeURIComponent(location.href)}`;
+        banner.textContent = 'Not syncing: sign in to sync your data →';
+        banner.style.cssText = 'position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:99999;' +
+            'background:#2a2e34;color:#fff;padding:10px 18px;border-radius:999px;font:600 14px system-ui,sans-serif;' +
+            'text-decoration:none;box-shadow:0 6px 20px rgba(0,0,0,.25)';
+        document.body.appendChild(banner);
+    }
+
+    async function sadhanasApiFetch(url, options = {}) {
+        const response = await fetch(url, { ...options, credentials: 'include' });
+        if (response.status === 401) showSadhanasSignIn();
+        return response;
+    }
+
     // Stoa is always available via the cloud — no local detection needed.
     const isStoaAvailable = () => true;
 
@@ -199,7 +223,7 @@
     const readStoaData = async () => {
         // Primary: cloud API
         try {
-            const res = await fetch(STOA_CLOUD_URL);
+            const res = await sadhanasApiFetch(STOA_CLOUD_URL);
             if (res.ok) {
                 const data = await res.json();
                 // Must have tasks array to be valid; return full object unchanged.
@@ -265,7 +289,7 @@
                 try {
                     const event = { ...fields, at: new Date().toISOString() };
                     const { type } = event;
-                    const res = await fetch(STOA_EVENTS_URL, {
+                    const res = await sadhanasApiFetch(STOA_EVENTS_URL, {
                         method: 'PATCH',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({ op: 'appendEvent', event }),

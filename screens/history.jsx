@@ -80,6 +80,23 @@
 
     const HistoryScreen = ({ history, onDeleteHistory }) => {
         const days = coerceToSessionSummaries(history);
+        const [selectedIds, setSelectedIds] = React.useState([]);
+
+        const allIds = days.map((day) => day?.id).filter(Boolean);
+        // Ignore selected ids whose entries no longer exist
+        const selected = selectedIds.filter((id) => allIds.includes(id));
+        const allSelected = allIds.length > 0 && selected.length === allIds.length;
+
+        const toggleSelected = (id) =>
+            setSelectedIds(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id]);
+
+        const deleteSelected = () => {
+            const n = selected.length;
+            if (n === 0) return;
+            if (!window.confirm(`Delete ${n} history ${n === 1 ? "entry" : "entries"}? This can't be undone.`)) return;
+            onDeleteHistory?.(selected);
+            setSelectedIds([]);
+        };
 
         return (
             <div className="min-h-screen bg-gradient-to-br from-stone-100 to-stone-200 p-8">
@@ -93,6 +110,24 @@
                             <Icons.ArrowLeft className="text-stone-600" size={28} />
                         </button>
                         <h2 className="text-4xl font-semibold text-stone-800">History Log</h2>
+                        {selected.length > 0 && (
+                            <div className="ml-auto flex items-center gap-3">
+                                <span className="text-stone-600 font-medium">{selected.length} selected</span>
+                                <button
+                                    onClick={() => setSelectedIds([])}
+                                    className="px-4 py-2 rounded-xl text-stone-600 hover:bg-white font-medium"
+                                >
+                                    Clear
+                                </button>
+                                <button
+                                    onClick={deleteSelected}
+                                    className="flex items-center gap-2 px-4 py-2 rounded-xl bg-red-500 hover:bg-red-600 text-white font-bold shadow-sm"
+                                >
+                                    <Icons.Trash2 size={18} />
+                                    Delete
+                                </button>
+                            </div>
+                        )}
                     </div>
 
                     {days.length === 0 ? (
@@ -105,6 +140,20 @@
                                 <table className="w-full text-left border-collapse">
                                     <thead>
                                         <tr className="bg-stone-50 border-b-2 border-stone-200 text-stone-600">
+                                            <th className="py-5 pl-5">
+                                                {allIds.length > 0 && (
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={allSelected}
+                                                        ref={(el) => {
+                                                            if (el) el.indeterminate = selected.length > 0 && !allSelected;
+                                                        }}
+                                                        onChange={() => setSelectedIds(allSelected ? [] : allIds)}
+                                                        aria-label="Select all entries"
+                                                        className="w-5 h-5 accent-rose-500 cursor-pointer align-middle"
+                                                    />
+                                                )}
+                                            </th>
                                             <th className="p-5 font-bold">Date</th>
                                             <th className="p-5 font-bold">Hours</th>
                                             <th className="p-5 font-bold">Sessions</th>
@@ -129,8 +178,21 @@
                                                 return (
                                                     <tr
                                                         key={day?.id ?? i}
-                                                        className="border-b border-stone-100 hover:bg-stone-50 transition-colors"
+                                                        className={`border-b border-stone-100 transition-colors ${
+                                                            selected.includes(day?.id) ? "bg-rose-50" : "hover:bg-stone-50"
+                                                        }`}
                                                     >
+                                                        <td className="py-5 pl-5">
+                                                            {!!day?.id && (
+                                                                <input
+                                                                    type="checkbox"
+                                                                    checked={selected.includes(day.id)}
+                                                                    onChange={() => toggleSelected(day.id)}
+                                                                    aria-label={`Select entry for ${d0.toLocaleDateString()}`}
+                                                                    className="w-5 h-5 accent-rose-500 cursor-pointer align-middle"
+                                                                />
+                                                            )}
+                                                        </td>
                                                         <td className="p-5 font-bold text-stone-800">
                                                             {d0.toLocaleDateString(undefined, {
                                                                 weekday: "short",
@@ -191,7 +253,7 @@
                                                                 <button
                                                                     onClick={() => {
                                                                         if (!window.confirm("Delete this history entry?")) return;
-                                                                        onDeleteHistory?.(day.id);
+                                                                        onDeleteHistory?.([day.id]);
                                                                     }}
                                                                     title="Delete entry"
                                                                     className="p-2 rounded-lg hover:bg-red-50 text-red-500"

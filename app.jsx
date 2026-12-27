@@ -138,6 +138,22 @@ const toDate = (x) => {
     return Number.isNaN(d.getTime()) ? null : d;
 };
 
+// History entries older than this many days are deleted automatically.
+const HISTORY_RETENTION_DAYS = 60;
+
+const pruneOldHistory = (entries) => {
+    const arr = Array.isArray(entries) ? entries : [];
+    const cutoff = new Date();
+    cutoff.setHours(0, 0, 0, 0);
+    cutoff.setDate(cutoff.getDate() - HISTORY_RETENTION_DAYS);
+    // Entries without a readable date are kept, since their age is unknown.
+    const kept = arr.filter((entry) => {
+        const d = toDate(entry?.date) || toDate(entry?.startTime);
+        return !d || d >= cutoff;
+    });
+    return kept.length === arr.length ? entries : kept;
+};
+
 const getDefaultList = () => normalizeList({
     id: Stru.constants.DEFAULT_LIST_ID,
     name: Stru.constants.DEFAULT_LIST_NAME,
@@ -150,6 +166,11 @@ const App = () => {
     const [breaks, setBreaks] = usePersistedState("stru-breaks", []);
     const [workEvents, setWorkEvents] = usePersistedState("stru-workevents", []);
     const [history, setHistory] = usePersistedState("stru-history", []);
+
+    // Runs when the app opens and whenever history changes (e.g. closing a day).
+    useEffect(() => {
+        setHistory(pruneOldHistory);
+    }, [history]);
 
     const [sessionDuration, setSessionDuration] = useState(25);
     const [selectedTasks, setSelectedTasks] = useState([]);
@@ -758,9 +779,10 @@ const App = () => {
         setHistory((prev) => [...(prev || []), summary]);
     };
 
-    const deleteHistoryEntry = (id) => {
-        if (!id) return;
-        setHistory((prev) => (prev || []).filter((entry) => entry?.id !== id));
+    const deleteHistoryEntries = (ids) => {
+        const doomed = new Set((ids || []).filter(Boolean));
+        if (doomed.size === 0) return;
+        setHistory((prev) => (prev || []).filter((entry) => !doomed.has(entry?.id)));
     };
 
     const resetDay = (clearType) => {
@@ -1095,7 +1117,7 @@ const App = () => {
                 return (
                     <Stru.Screens.HistoryScreen
                         history={history}
-                        onDeleteHistory={deleteHistoryEntry}
+                        onDeleteHistory={deleteHistoryEntries}
                     />
                 );
 

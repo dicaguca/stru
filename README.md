@@ -140,7 +140,7 @@ git push --set-upstream origin main
 | `stru-sessions` | Array of completed session objects |
 | `stru-breaks` | Array of completed break objects |
 | `stru-workevents` | Workday start/end event log |
-| `stru-history` | Array of past workday summaries |
+| `stru-history` | Array of past workday summaries (entries older than 60 days are deleted automatically — `HISTORY_RETENTION_DAYS` in `app.jsx`) |
 | `stru-active-session` | The currently running session (if any) |
 | `stru-sync-asana-pat` | Asana personal access token, set in Settings |
 | `stru-sync-asana-workspace` | Asana workspace GID, set in Settings |

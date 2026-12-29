@@ -90,6 +90,8 @@ Sync only runs when triggered — on "Start Day", or via the "Sync Now" button i
 ### Session timer
 The timer is wall-clock based, not tick-counted. `sessionTargetTimeRef` holds an absolute timestamp for when the session ends. Each tick recalculates `Math.ceil((targetTime - Date.now()) / 1000)`. This means the timer is immune to the computer sleeping or going idle — if the machine wakes up after the session should have ended, the duration is capped at the scheduled end time, not the wake time.
 
+**Indefinite sessions** (`isIndefinite: true`, `duration: 0`) have no target time. The timer counts up from `startTime`, there are no 10/5-minute warnings or automatic end, and the session runs until the user clicks End Session — including across page reloads and computer sleep, which count toward its duration.
+
 ---
 
 ## Making changes

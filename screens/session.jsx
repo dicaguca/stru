@@ -129,10 +129,11 @@
         );
     };
 
-    const SessionScreen = ({ session, modeId, lists, timeRemainingSec, onExtend, onComplete, onAddSubtasksToTask, onUpdate, onDeleteSubtask }) => {
+    const SessionScreen = ({ session, modeId, lists, timeRemainingSec, elapsedSec, onExtend, onComplete, onAddSubtasksToTask, onUpdate, onDeleteSubtask }) => {
         const base = session || { duration: 25 * 60, startTime: new Date(), tasks: [], completedTasks: [] };
         const timeRemaining = Number(timeRemainingSec) || 0;
         const totalPlanned = Number(base.duration) || 0;
+        const isIndefinite = !!base.isIndefinite;
 
         const [tasks, setTasks] = useState(Array.isArray(base.tasks) ? base.tasks : []);
         const [completedIds, setCompletedIds] = useState(
@@ -383,7 +384,7 @@
                         <div className="bg-white p-8 rounded-3xl shadow-sm border-2 border-stone-200 text-center">
                             <h2 className="text-3xl font-semibold text-stone-800 mb-3">Focus Session</h2>
 
-                            <div className="text-6xl font-bold text-green-600 mb-6">{formatTime(timeRemaining)}</div>
+                            <div className="text-6xl font-bold text-green-600 mb-6">{formatTime(isIndefinite ? elapsedSec : timeRemaining)}</div>
 
                             <div className="flex justify-center items-center space-x-8 mb-6">
                                 <div className="text-center">
@@ -396,22 +397,31 @@
                                 <div className="text-center">
                                     <div className="text-xs font-bold text-stone-400 uppercase tracking-wider">Est. Finish</div>
                                     <div className="text-xl font-bold text-stone-700">
-                                        {estFinish.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                                        {isIndefinite ? "Open" : estFinish.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
                                     </div>
                                 </div>
                             </div>
 
-                            <div className="w-full bg-stone-200 rounded-full h-4 overflow-hidden mb-8">
-                                <div className="bg-gradient-to-r from-lime-400 to-green-500 h-full transition-all duration-1000" style={{ width: `${progress}%` }} />
-                            </div>
+                            {isIndefinite ? (
+                                <div className="text-stone-500 mb-8 flex justify-center items-center">
+                                    <Icons.Infinity size={20} className="mr-2" />
+                                    Open-ended session
+                                </div>
+                            ) : (
+                                <div className="w-full bg-stone-200 rounded-full h-4 overflow-hidden mb-8">
+                                    <div className="bg-gradient-to-r from-lime-400 to-green-500 h-full transition-all duration-1000" style={{ width: `${progress}%` }} />
+                                </div>
+                            )}
 
                             <div className="flex flex-col gap-3">
-                                <button
-                                    onClick={() => setShowExtendModal(true)}
-                                    className="bg-white text-stone-700 px-6 py-4 rounded-2xl font-bold text-lg hover:bg-stone-50 border-2 border-stone-200 flex items-center justify-center"
-                                >
-                                    <Icons.Plus size={20} className="mr-1" /> Extend
-                                </button>
+                                {!isIndefinite && (
+                                    <button
+                                        onClick={() => setShowExtendModal(true)}
+                                        className="bg-white text-stone-700 px-6 py-4 rounded-2xl font-bold text-lg hover:bg-stone-50 border-2 border-stone-200 flex items-center justify-center"
+                                    >
+                                        <Icons.Plus size={20} className="mr-1" /> Extend
+                                    </button>
+                                )}
                                 <button
                                     onClick={endSession}
                                     className="bg-red-500 text-white px-8 py-4 rounded-2xl font-bold text-lg hover:bg-red-600"

@@ -67,6 +67,15 @@
         );
     };
 
+    // Lets end times be typed as digits only: always four, e.g. "1730" -> "17:30", "0930" -> "09:30".
+    const autoColon = (value) => {
+        const raw = (value || "").replace(/[^\d:]/g, "");
+        if (!/^\d{3,}$/.test(raw)) return raw.replace(/^(\d*:\d{0,2}).*$/, "$1").slice(0, 5);
+        return `${raw.slice(0, 2)}:${raw.slice(2, 4)}`;
+    };
+
+    const isValidTime = (hhmm) => /^([01]\d|2[0-3]):[0-5]\d$/.test(hhmm || "");
+
     const DurationPicker = ({ duration, setDuration }) => {
         const [activeField, setActiveField] = useState("duration");
         const [endTimeInput, setEndTimeInput] = useState("");
@@ -82,12 +91,8 @@
         }, [safeDuration, activeField]);
 
         const setByEndTime = (hhmm) => {
-            const parts = (hhmm || "").split(":");
-            if (parts.length !== 2) return;
-
-            const h = parseInt(parts[0], 10);
-            const m = parseInt(parts[1], 10);
-            if (Number.isNaN(h) || Number.isNaN(m)) return;
+            if (!isValidTime(hhmm)) return;
+            const [h, m] = hhmm.split(":").map(Number);
 
             const now = new Date();
             const target = new Date();
@@ -133,12 +138,19 @@
                         <label className={`block text-xs font-bold mb-2 uppercase tracking-wider ${activeField === "end" ? "text-stone-500" : "text-stone-300"}`}>End Time</label>
                         <input
                             type="text"
+                            inputMode="numeric"
                             value={endTimeInput}
                             onFocus={() => setActiveField("end")}
                             onChange={(e) => {
-                                const val = e.target.value;
+                                const val = autoColon(e.target.value);
                                 setEndTimeInput(val);
                                 setByEndTime(val);
+                            }}
+                            onBlur={() => {
+                                // Unfinished or invalid entry: go back to the time actually in effect
+                                if (!isValidTime(endTimeInput)) {
+                                    setEndTimeInput(formatMilitary(new Date(Date.now() + safeDuration * 60000)));
+                                }
                             }}
                             placeholder="HH:MM"
                             className={`w-full p-4 rounded-2xl border-2 text-xl font-bold outline-none transition-all text-center ${activeField === "end" ? "border-stone-800 ring-4 ring-stone-100 bg-stone-50 text-stone-700" : "border-stone-200 bg-white text-stone-400"}`}
@@ -172,6 +184,8 @@
         startSession,
         sessionDuration,
         setSessionDuration,
+        isIndefinite,
+        setIsIndefinite,
         selectedTasks,
         setSelectedTasks,
         availableTasks,
@@ -194,7 +208,7 @@
 
         const safeDuration = Number.isFinite(Number(sessionDuration)) ? Number(sessionDuration) : 0;
         const endTime = new Date(now.getTime() + safeDuration * 60000);
-        const timeString = `${now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} - ${endTime.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
+        const timeString = `${now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} - ${isIndefinite ? "Open" : endTime.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
 
         const sortByPriority = (a, b) => {
             const pa = PRIORITY_ORDER.indexOf(normalizePriority(a.priority));
@@ -252,7 +266,19 @@
                         <div className="space-y-6">
                             <div className="bg-white p-8 rounded-2xl shadow-sm border-2 border-stone-200">
                                 <h3 className="text-2xl font-bold mb-6 text-stone-800">Session Setup</h3>
-                                <DurationPicker duration={safeDuration} setDuration={setSessionDuration || (() => { })} />
+                                <label className="flex items-center gap-3 mb-6 cursor-pointer font-bold text-stone-700">
+                                    <input
+                                        type="checkbox"
+                                        checked={!!isIndefinite}
+                                        onChange={(e) => setIsIndefinite?.(e.target.checked)}
+                                        className="w-5 h-5 accent-green-500 cursor-pointer"
+                                    />
+                                    Indefinite Duration
+                                </label>
+
+                                {!isIndefinite && (
+                                    <DurationPicker duration={safeDuration} setDuration={setSessionDuration || (() => { })} />
+                                )}
 
                                 <div className="mb-8 bg-stone-50 border-2 border-stone-100 p-4 rounded-xl text-center">
                                     <div className="text-xs font-bold text-stone-400 uppercase tracking-widest mb-1">Estimated Schedule</div>

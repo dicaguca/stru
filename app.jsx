@@ -138,6 +138,9 @@ const toDate = (x) => {
     return Number.isNaN(d.getTime()) ? null : d;
 };
 
+const secondsSince = (time) =>
+    Math.max(0, Math.floor((Date.now() - new Date(time).getTime()) / 1000));
+
 // History entries older than this many days are deleted automatically.
 const HISTORY_RETENTION_DAYS = 60;
 
@@ -173,12 +176,15 @@ const App = () => {
     }, [history]);
 
     const [sessionDuration, setSessionDuration] = useState(25);
+    const [isIndefiniteSession, setIsIndefiniteSession] = useState(false);
     const [selectedTasks, setSelectedTasks] = useState([]);
     const [activeListId, setActiveListId] = useState(Stru.constants.DEFAULT_LIST_ID);
     const [activeModeId, setActiveModeId] = usePersistedState("stru-active-mode-id", Stru.constants.DEFAULT_MODE_ID);
 
     const [activeSession, setActiveSession] = usePersistedState("stru-active-session", null);
     const [timeRemaining, setTimeRemaining] = useState(0);
+    // Counts up; only used while an indefinite session is running.
+    const [sessionElapsedTime, setSessionElapsedTime] = useState(0);
     const [sessionEndQueued, setSessionEndQueued] = useState(false);
 
     const sessionTargetTimeRef = React.useRef(null);
@@ -246,6 +252,11 @@ const App = () => {
 
     useEffect(() => {
         if (!activeSession) return;
+        if (activeSession.isIndefinite) {
+            setSessionElapsedTime(secondsSince(activeSession.startTime));
+            go("/session");
+            return;
+        }
         const targetTime = new Date(activeSession.startTime).getTime() + activeSession.duration * 1000;
         if (targetTime <= Date.now()) {
             setActiveSession(null);
@@ -388,7 +399,10 @@ const App = () => {
         if (!activeSession && !isBreakRunning) return;
 
         const id = setInterval(() => {
-            if (activeSession && sessionTargetTimeRef.current) {
+            if (activeSession?.isIndefinite) {
+                // No target time, so no warnings and no automatic end.
+                setSessionElapsedTime(secondsSince(activeSession.startTime));
+            } else if (activeSession && sessionTargetTimeRef.current) {
                 const remainingSec = Math.max(
                     0,
                     Math.ceil((sessionTargetTimeRef.current - Date.now()) / 1000)
@@ -456,7 +470,7 @@ const App = () => {
 
     useEffect(() => {
         if (route === "/session" && activeSession) {
-            document.title = `🟡 ${formatTime(timeRemaining)} | Work`;
+            document.title = `🟡 ${formatTime(activeSession.isIndefinite ? sessionElapsedTime : timeRemaining)} | Work`;
             return;
         }
 
@@ -481,6 +495,7 @@ const App = () => {
         route,
         activeSession,
         timeRemaining,
+        sessionElapsedTime,
         isBreakRunning,
         breakTimeRemaining,
         breakElapsedTime,
@@ -849,8 +864,8 @@ const App = () => {
     };
 
     const startSession = () => {
-        const mins = Number(sessionDuration) || 0;
-        if (mins <= 0) return;
+        const mins = isIndefiniteSession ? 0 : Number(sessionDuration) || 0;
+        if (!isIndefiniteSession && mins <= 0) return;
 
         const picked = availableTasks.filter((task) => selectedTasks.includes(task.id));
         const sessionTasks = picked.map((task) => ({
@@ -870,6 +885,7 @@ const App = () => {
         const s = {
             id: uid(),
             duration: mins * 60,
+            isIndefinite: isIndefiniteSession,
             startTime: new Date(),
             modeId: activeModeId,
             tasks: sessionTasks,
@@ -878,7 +894,8 @@ const App = () => {
 
         setActiveSession(s);
         setTimeRemaining(mins * 60);
-        sessionTargetTimeRef.current = Date.now() + mins * 60 * 1000;
+        setSessionElapsedTime(0);
+        sessionTargetTimeRef.current = isIndefiniteSession ? null : Date.now() + mins * 60 * 1000;
         endSoundPlayedRef.current = false;
         playSessionSound("start");
         go("/session");
@@ -890,7 +907,7 @@ const App = () => {
         const now = new Date();
         const start = new Date(activeSession.startTime);
         const scheduledEnd = new Date(start.getTime() + activeSession.duration * 1000);
-        const end = now > scheduledEnd ? scheduledEnd : now;
+        const end = !activeSession.isIndefinite && now > scheduledEnd ? scheduledEnd : now;
         const actualDuration = Math.max(1, Math.round((end - start) / 60000));
 
         const finished = {
@@ -1024,6 +1041,7 @@ const App = () => {
                     modeId={activeSession?.modeId || activeModeId}
                     lists={normalizedLists}
                     timeRemainingSec={timeRemaining}
+                    elapsedSec={sessionElapsedTime}
                     onComplete={endSessionAndSave}
                     onUpdate={updateTask}
                     onExtend={(mins) => {
@@ -1073,6 +1091,8 @@ const App = () => {
                         startSession={openStartSession}
                         sessionDuration={sessionDuration}
                         setSessionDuration={setSessionDuration}
+                        isIndefinite={isIndefiniteSession}
+                        setIsIndefinite={setIsIndefiniteSession}
                         selectedTasks={selectedTasks}
                         setSelectedTasks={setSelectedTasks}
                         availableTasks={availableTasks}

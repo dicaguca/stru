@@ -99,13 +99,68 @@
         }
     };
 
-    const SessionAddTaskModal = ({ isOpen, onClose, tasks, onAdd }) => {
+    const SessionAddTaskModal = ({ isOpen, onClose, tasks, lists, defaultListId, onAdd, onCreate }) => {
+        const [text, setText] = useState("");
+        const [priority, setPriority] = useState("normal");
+        const [listId, setListId] = useState("");
+
+        useEffect(() => {
+            if (!isOpen) return;
+            setText("");
+            setPriority("normal");
+            setListId((lists.find((list) => list.id === defaultListId) || lists[0])?.id || "");
+        }, [isOpen]);
+
         if (!isOpen) return null;
+
+        const createTask = (e) => {
+            e.preventDefault();
+            const trimmed = text.trim();
+            if (!trimmed) return;
+            onCreate({ text: trimmed, priority, listId });
+        };
+
+        const selectClass = "flex-1 min-w-0 p-3 border-2 border-stone-200 rounded-xl outline-none bg-white text-stone-700";
 
         return (
             <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
                 <div className="bg-white rounded-2xl p-6 w-full max-w-2xl h-[80vh] flex flex-col">
                     <h3 className="text-xl font-bold text-stone-800 mb-4">Add Task to Session</h3>
+
+                    <form onSubmit={createTask} className="mb-5 pb-5 border-b-2 border-stone-100">
+                        <input
+                            autoFocus
+                            type="text"
+                            value={text}
+                            onChange={(e) => setText(e.target.value)}
+                            placeholder="Create a new task..."
+                            aria-label="New task"
+                            className="w-full p-3 mb-3 border-2 border-stone-200 rounded-xl outline-none focus:border-lime-400"
+                        />
+                        <div className="flex gap-3">
+                            <select value={priority} onChange={(e) => setPriority(e.target.value)} aria-label="Priority" className={selectClass}>
+                                {PRIORITY_ORDER.map((p) => (
+                                    <option key={p} value={p}>{PRIORITY_UI[p].label}</option>
+                                ))}
+                            </select>
+                            {lists.length > 1 && (
+                                <select value={listId} onChange={(e) => setListId(e.target.value)} aria-label="List" className={selectClass}>
+                                    {lists.map((list) => (
+                                        <option key={list.id} value={list.id}>{list.name}</option>
+                                    ))}
+                                </select>
+                            )}
+                            <button
+                                type="submit"
+                                disabled={!text.trim()}
+                                className="bg-gradient-to-r from-lime-400 to-green-500 text-white px-5 py-3 rounded-xl font-bold whitespace-nowrap disabled:from-stone-300 disabled:to-stone-300"
+                            >
+                                Create &amp; Add
+                            </button>
+                        </div>
+                    </form>
+
+                    <div className="text-xs font-bold text-stone-400 uppercase tracking-wider mb-2">Or pick an existing task</div>
 
                     <div className="overflow-y-auto flex-1 space-y-2 mb-4">
                         {tasks.length === 0 && <p className="text-stone-500 text-center">No available tasks.</p>}
@@ -129,7 +184,7 @@
         );
     };
 
-    const SessionScreen = ({ session, modeId, lists, timeRemainingSec, elapsedSec, onExtend, onComplete, onAddSubtasksToTask, onUpdate, onDeleteSubtask }) => {
+    const SessionScreen = ({ session, modeId, lists, timeRemainingSec, elapsedSec, onExtend, onComplete, onCreateTask, defaultListId, onAddSubtasksToTask, onUpdate, onDeleteSubtask }) => {
         const base = session || { duration: 25 * 60, startTime: new Date(), tasks: [], completedTasks: [] };
         const timeRemaining = Number(timeRemainingSec) || 0;
         const totalPlanned = Number(base.duration) || 0;
@@ -218,6 +273,10 @@
 
             const completed = tasks.filter((task) => completedIds.includes(task.id));
             session.completedTasks = completed.map((task) => ({ id: task.id, text: task.text, priority: task.priority || "" }));
+
+            // Changing the session object in place doesn't trigger App's own save,
+            // so save it here to keep these changes if the page is reloaded.
+            Stru.storage.save("stru-active-session", session);
         }, [session, tasks, completedIds, focusedTaskId, isFocusMode]);
 
         useEffect(() => {
@@ -351,6 +410,13 @@
             setShowAddModal(false);
         };
 
+        // Goes into the regular task list too, so it's still there if left unfinished.
+        const createSessionTask = (draft) => {
+            const task = onCreateTask?.(draft);
+            if (!task) return;
+            addSessionTask({ ...task, listName: (lists || []).find((list) => list.id === task.listId)?.name || "" });
+        };
+
         const addSessionSubtasks = (lines) => {
             if (!taskForSubtasks?.id) return;
 
@@ -369,6 +435,7 @@
             setTaskForSubtasks(null);
         };
 
+        const sessionLists = (lists || []).filter((list) => list.modeId === modeId && !list.isVault);
         const modalTasks = loadAvailableTasksForSession(tasks.map((task) => task.id), modeId, lists);
 
         const removeTaskFromSession = (id) => {
@@ -670,7 +737,10 @@
                     isOpen={showAddModal}
                     onClose={() => setShowAddModal(false)}
                     tasks={modalTasks}
+                    lists={sessionLists}
+                    defaultListId={defaultListId}
                     onAdd={addSessionTask}
+                    onCreate={createSessionTask}
                 />
 
                 <Stru.Modals.AddSubtasksModal

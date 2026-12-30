@@ -559,6 +559,7 @@ const App = () => {
             completed: false,
         });
         setTasks((prev) => [...(prev || []), nextTask]);
+        return nextTask;
     };
 
     const updateTask = (id, updates) => {
@@ -1054,6 +1055,8 @@ const App = () => {
                             prev ? { ...prev, duration: (Number(prev.duration) || 0) + addSec } : prev
                         );
                     }}
+                    onCreateTask={addTask}
+                    defaultListId={currentList.id}
                     onAddSubtasksToTask={addSubtasks}
                     onDeleteSubtask={deleteSubtask}
                 />
